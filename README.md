@@ -220,6 +220,13 @@ Quatre ressources de lecture, toutes sous `/stats`, toutes calculées **par la b
 | `/stats/caisses` | Ce qui a **bougé** en caisse : entrées et sorties, par caisse, par cause, par poste |
 | `/stats/a-payer` | Ce que la **file du guichet** pèse : reste, déjà versé, en vol, pesées en attente |
 
+**La période se DEMANDE sur `/stats/production`, elle ne s'y suppose plus.** Les trois autres
+s'ouvrent sur le mois en cours quand `du` et `au` manquent, et c'est bon pour des écrans qui
+regardent de l'argent qui a bougé. La production, elle, alimente un bilan des pesées qui n'impose
+plus de période : un filtre que personne n'envoie ne doit pas s'appliquer, sinon les cartes de
+totaux décrivent décembre au-dessus d'une liste qui montre tout. `Periode::libre()` lit les bornes
+sans en inventer — une période par défaut est un choix d'écran, pas une règle métier.
+
 Une cinquième, à part, parce qu'elle ne répond pas à une question mais à toutes celles qu'on se
 pose en arrivant : `/stats/tableau-de-bord`. **Tout l'écran d'accueil en UNE réponse** — sur une
 connexion de terrain, enchaîner six appels le rend inutilisable. Ce qui s'y est ajouté avec les
@@ -374,10 +381,15 @@ réconciliation tranche les versements restés en vol.
 se présente avec trois tickets ; les régler un par un, c'est trois fois l'écran et trois fois le
 risque d'en oublier un.
 
-**Aucun montant ne se saisit**, et c'est la décision qui tient tout le reste : cocher une pesée veut
+**Aucun montant ne se saisit**, et c'est la décision qui tient tout le reste : citer une pesée veut
 dire la régler EN ENTIER. Il n'y a donc pas de répartition à décider — ni dans l'API, ni à l'écran,
-ni dans la tête de l'opérateur — et aucune façon de se tromper d'un franc. Le seul choix est la
-**part** : la récolte seule, le transport seul, ou les deux.
+ni dans la tête de l'opérateur — et aucune façon de se tromper d'un franc.
+
+**La part se choisit pesée par pesée**, d'où DEUX listes et non une liste plus une part commune :
+`recolteIds` et `transportIds`, qu'une même pesée peut citer toutes les deux. Un planteur réclame le
+transport d'une pesée et la récolte d'une autre — il a avancé le carburant du dernier voyage, et la
+récolte d'avant-hier est pesée depuis. Une part unique pour tout le lot l'obligeait à deux versements
+là où le guichet n'en voit qu'un.
 
 **Un versement par pesée**, écrits sous **UNE** transaction. Les deux moitiés comptent :
 
@@ -1041,8 +1053,9 @@ du taux, et un cas qui veut éprouver le plafond doit pouvoir poser un taux dél
 ## 13. Ce qui n'existe pas encore
 
 > Les fonctionnalités prévues, ce qu'il faut avoir tranché avant chacune et les écarts connus
-> vivent dans [A-FAIRE.md](A-FAIRE.md). Cette section-ci ne garde que ce qui manque à
-> l'application telle qu'elle est.
+> vivent dans `brl.md`, à la racine de ce dépôt — un brouillon de travail, **non versionné**, qui ne
+> suit donc pas un clone neuf. Cette section-ci ne garde que ce qui manque à l'application telle
+> qu'elle est.
 
 - **L'encaissement d'un chèque.** L'émission solde la pesée ; rien ne dit si le chèque a été
   présenté, ni s'il est revenu impayé. Le numéro est là pour le rapprochement à la main.

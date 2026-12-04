@@ -19,6 +19,23 @@ final class Periode
     ) {
     }
 
+    /*
+        - LES BORNES TELLES QUE L'APPELANT LES A POSÉES, et rien de plus : aucune ne se devine. Un
+          filtre qu'on n'envoie pas ne s'applique pas — c'est ce que fait tout le reste de l'API,
+          et c'est ce qu'attend un écran qui montre délibérément tout l'historique.
+        - 'depuis()' garde le mois en cours pour les écrans qui regardent de l'ARGENT qui a bougé :
+          là, « tout depuis le début » n'est la question de personne.
+    */
+    public static function libre(RequestStack $requetes): self
+    {
+        $requete = $requetes->getCurrentRequest();
+
+        return new self(
+            self::borne($requete?->query->get('du'), '00:00:00'),
+            self::borne($requete?->query->get('au'), '23:59:59')
+        );
+    }
+
     public static function depuis(RequestStack $requetes): self
     {
         $requete = $requetes->getCurrentRequest();

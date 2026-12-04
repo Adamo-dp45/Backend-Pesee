@@ -30,7 +30,16 @@ final class ProductionProvider implements ProviderInterface
     public function provide(ApiOperation $operation, array $uriVariables = [], array $context = []): ProductionOutput
     {
         $sortie = new ProductionOutput();
-        $periode = Periode::depuis($this->requetes);
+        /*
+            - SANS BORNE DEMANDÉE, AUCUNE BORNE POSÉE, et c'est la correction du 04/12/2026. Le mois
+              en cours s'imposait ici tout seul : la page Bilan, qui peut maintenant lister tout
+              l'historique, aurait alors affiché des cartes de totaux décrivant le seul mois en
+              cours au-dessus d'une liste qui, elle, montre tout. Deux chiffres pour un même
+              écran, dont l'un est faux sans jamais le dire.
+            - La période par défaut est un choix d'ÉCRAN, pas une règle métier : c'est au client de
+              la poser, et il le fait déjà.
+        */
+        $periode = Periode::libre($this->requetes);
         $sortie->periode = $periode->versTableau();
 
         $siteIds = $this->perimetre->siteIds();
