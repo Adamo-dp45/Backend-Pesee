@@ -30,9 +30,14 @@ use App\Tests\InvariantTestCase;
       · UN SEUL PLANTEUR. Un versement sort d'une caisse vers UNE personne. Mélanger deux planteurs
         produirait une ligne qui ne veut rien dire, et le refus doit tomber avant d'écrire.
 
-      · LA BORNE EST CE QUI RESTE À ENGAGER, versements en vol compris. Une pesée dont le reste est
+      · LA BORNE EST CE QUI RESTE À ENGAGER, versements en vol compris. Une part dont le reste est
         déjà parti chez la passerelle est écartée EN SILENCE plutôt que de faire échouer le lot :
         elle a pu être réglée à l'autre guichet pendant que l'opérateur cochait.
+
+      · LA PART SE CHOISIT PESÉE PAR PESÉE. C'est la forme que prend le geste au guichet : le
+        planteur réclame le transport du dernier voyage, qu'il a avancé de sa poche, et la récolte
+        d'avant-hier, qui est pesée depuis. Une part unique pour tout le lot l'obligeait à deux
+        versements là où il n'y a qu'un passage à la caisse.
 */
 final class VersementGroupeTest extends InvariantTestCase
 {
@@ -78,7 +83,8 @@ final class VersementGroupeTest extends InvariantTestCase
         $deux = $this->creerPeseeArbitree($this->site, $this->produit, $this->planteur, self::POIDS, '2');
 
         $this->appeler('POST', '/api/paiements/lot', $this->operateur, [
-            'operationIds' => [$une->getId(), $deux->getId()],
+            'recolteIds' => [$une->getId(), $deux->getId()],
+            'transportIds' => [$une->getId(), $deux->getId()],
             'modeReglement' => ModeReglement::ESPECES->value,
         ]);
 
@@ -105,8 +111,7 @@ final class VersementGroupeTest extends InvariantTestCase
         $deux = $this->creerPeseeArbitree($this->site, $this->produit, $this->planteur, self::POIDS, '2');
 
         $this->appeler('POST', '/api/paiements/lot', $this->operateur, [
-            'operationIds' => [$une->getId(), $deux->getId()],
-            'part' => 'TRANSPORT',
+            'transportIds' => [$une->getId(), $deux->getId()],
             'modeReglement' => ModeReglement::ESPECES->value,
         ]);
 
@@ -120,6 +125,61 @@ final class VersementGroupeTest extends InvariantTestCase
         self::assertSame(0, $une->getResteapayertransport());
         self::assertSame(self::RECOLTE, $une->getResteapayerproduit(), 'La récolte reste entièrement due');
         self::assertSame(StatutReglement::PARTIEL, $une->getStatutReglement());
+    }
+
+    /*
+        - LE CAS QUI JUSTIFIE LES DEUX LISTES : le transport d'une pesée et la récolte d'une autre,
+          en un seul passage à la caisse. Le planteur a avancé le carburant du dernier voyage, et
+          la récolte d'avant-hier est pesée depuis ; avec une part unique pour tout le lot, il
+          repartait puis revenait.
+
+        - CE QUI N'EST PAS CITÉ RESTE ENTIER, et c'est ce que les deux dernières affirmations
+          gardent : la récolte de la première et le transport de la seconde restent dûs.
+    */
+    public function testLaPartSeChoisitPeseeParPesee(): void
+    {
+        $une = $this->creerPeseeArbitree($this->site, $this->produit, $this->planteur, self::POIDS, '1');
+        $deux = $this->creerPeseeArbitree($this->site, $this->produit, $this->planteur, self::POIDS, '2');
+
+        $this->appeler('POST', '/api/paiements/lot', $this->operateur, [
+            'transportIds' => [$une->getId()],
+            'recolteIds' => [$deux->getId()],
+            'modeReglement' => ModeReglement::ESPECES->value,
+        ]);
+
+        self::assertSame(201, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+
+        $sortie = $this->reponse();
+        self::assertSame(2, $sortie['nombre'], 'Un versement par pesée, même avec une seule part chacune');
+        self::assertSame(self::RECOLTE, $sortie['montantProduit']);
+        self::assertSame(self::CARBURANT, $sortie['montantTransport']);
+
+        $une = $this->relire($une);
+        self::assertSame(0, $une->getResteapayertransport(), 'Son trajet est payé');
+        self::assertSame(self::RECOLTE, $une->getResteapayerproduit(), 'Sa récolte reste due');
+
+        $deux = $this->relire($deux);
+        self::assertSame(0, $deux->getResteapayerproduit(), 'Sa récolte est payée');
+        self::assertSame(self::CARBURANT, $deux->getResteapayertransport(), 'Son trajet reste dû');
+    }
+
+    /* Une pesée citée des deux côtés ne fait qu'UN versement : deux lignes en auraient fait deux, dont la seconde bornée à zéro. */
+    public function testUnePeseeCiteeDansLesDeuxListesNeFaitQuUnVersement(): void
+    {
+        $pesee = $this->creerPeseeArbitree($this->site, $this->produit, $this->planteur, self::POIDS, '1');
+
+        $this->appeler('POST', '/api/paiements/lot', $this->operateur, [
+            'recolteIds' => [$pesee->getId()],
+            'transportIds' => [$pesee->getId()],
+            'modeReglement' => ModeReglement::ESPECES->value,
+        ]);
+
+        self::assertSame(201, $this->client->getResponse()->getStatusCode(), (string) $this->client->getResponse()->getContent());
+
+        $sortie = $this->reponse();
+        self::assertSame(1, $sortie['nombre']);
+        self::assertSame(self::RECOLTE + self::CARBURANT, $sortie['montant']);
+        self::assertSame(StatutReglement::SOLDE, $this->relire($pesee)->getStatutReglement());
     }
 
     /* ---- Les refus ---------------------------------------------------------------------------- */
@@ -137,7 +197,7 @@ final class VersementGroupeTest extends InvariantTestCase
         $laSienne = $this->creerPeseeArbitree($this->site, $this->produit, $autre, self::POIDS, '2');
 
         $this->appeler('POST', '/api/paiements/lot', $this->operateur, [
-            'operationIds' => [$sien->getId(), $laSienne->getId()],
+            'recolteIds' => [$sien->getId(), $laSienne->getId()],
             'modeReglement' => ModeReglement::ESPECES->value,
         ]);
 
@@ -165,8 +225,7 @@ final class VersementGroupeTest extends InvariantTestCase
         $deux = $this->creerPeseeArbitree($poste, $produit, $planteur, self::POIDS, '2');
 
         $this->appeler('POST', '/api/paiements/lot', $guichet, [
-            'operationIds' => [$une->getId(), $deux->getId()],
-            'part' => 'RECOLTE',
+            'recolteIds' => [$une->getId(), $deux->getId()],
             'modeReglement' => ModeReglement::ESPECES->value,
         ]);
 
@@ -193,7 +252,7 @@ final class VersementGroupeTest extends InvariantTestCase
         $pesee = $this->creerPeseeArbitree($this->site, $this->produit, $this->planteur, self::POIDS, '1');
 
         $this->appeler('POST', '/api/paiements/lot', $this->operateur, [
-            'operationIds' => [$pesee->getId()],
+            'recolteIds' => [$pesee->getId()],
             'modeReglement' => 'MOBILE_MONEY',
         ]);
 
@@ -205,7 +264,8 @@ final class VersementGroupeTest extends InvariantTestCase
     public function testUnLotVideEstRefuse(): void
     {
         $this->appeler('POST', '/api/paiements/lot', $this->operateur, [
-            'operationIds' => [],
+            'recolteIds' => [],
+            'transportIds' => [],
             'modeReglement' => ModeReglement::ESPECES->value,
         ]);
 
@@ -236,7 +296,8 @@ final class VersementGroupeTest extends InvariantTestCase
         self::assertSame(201, $this->client->getResponse()->getStatusCode());
 
         $this->appeler('POST', '/api/paiements/lot', $this->operateur, [
-            'operationIds' => [$soldee->getId(), $ouverte->getId()],
+            'recolteIds' => [$soldee->getId(), $ouverte->getId()],
+            'transportIds' => [$soldee->getId(), $ouverte->getId()],
             'modeReglement' => ModeReglement::ESPECES->value,
         ]);
 
@@ -253,13 +314,15 @@ final class VersementGroupeTest extends InvariantTestCase
         $pesee = $this->creerPeseeArbitree($this->site, $this->produit, $this->planteur, self::POIDS, '1');
 
         $this->appeler('POST', '/api/paiements/lot', $this->operateur, [
-            'operationIds' => [$pesee->getId()],
+            'recolteIds' => [$pesee->getId()],
+            'transportIds' => [$pesee->getId()],
             'modeReglement' => ModeReglement::ESPECES->value,
         ]);
         self::assertSame(201, $this->client->getResponse()->getStatusCode());
 
         $this->appeler('POST', '/api/paiements/lot', $this->operateur, [
-            'operationIds' => [$pesee->getId()],
+            'recolteIds' => [$pesee->getId()],
+            'transportIds' => [$pesee->getId()],
             'modeReglement' => ModeReglement::ESPECES->value,
         ]);
 

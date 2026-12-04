@@ -96,7 +96,7 @@ use Symfony\Component\Serializer\Attribute\Groups;
             processor: PaiementLotProcessor::class,
             openapi: new OpenApiOperation(
                 summary: 'Versement groupé',
-                description: 'Règle en une fois plusieurs pesées du même planteur, chacune pour la totalité de ce qui lui reste. La part choisie borne le geste : la récolte seule, le transport seul, ou les deux',
+                description: 'Règle en une fois plusieurs pesées du même planteur. Deux listes : celles dont on règle la récolte, celles dont on règle le transport — une pesée peut figurer dans les deux, et chaque part citée est réglée en entier',
                 security: [['bearerAuth' => []]]
             )
         ),

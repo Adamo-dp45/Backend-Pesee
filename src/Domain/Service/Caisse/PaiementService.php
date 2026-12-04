@@ -3,7 +3,6 @@
 namespace App\Domain\Service\Caisse;
 
 use App\Domain\Enum\ModeReglement;
-use App\Domain\Enum\PartPesee;
 use App\Domain\Enum\ReseauMobile;
 use App\Domain\Enum\StatutPaiement;
 use App\Domain\Enum\StatutReglement;
@@ -116,9 +115,12 @@ class PaiementService
           planteur se présente avec trois tickets ; les régler un par un, c'est trois fois l'écran,
           trois fois le risque d'en oublier un, et trois fois la question « combien au juste ».
 
-        - COCHER, C'EST RÉGLER LA TOTALITÉ de ce qui est coché. Aucun montant ne se saisit : on
-          choisit les pesées, éventuellement la PART (la récolte seule, le transport seul, ou les
-          deux), et chaque pesée reçoit tout ce qui lui reste à engager. Il n'y a donc aucune
+        - LA PART SE CHOISIT PESÉE PAR PESÉE, et c'est la forme que prend ce geste au guichet : le
+          planteur réclame le transport du dernier voyage, qu'il a avancé de sa poche, et la
+          récolte d'avant-hier, qui est pesée depuis. Une part unique pour tout le lot l'obligeait
+          à deux versements là où il n'y a qu'un passage à la caisse.
+
+        - CE QU'ON NOMME EST RÉGLÉ EN ENTIER. Aucun montant ne se saisit : il n'y a donc aucune
           répartition à décider, et aucune façon de se tromper d'un franc.
 
         - UN SEUL PLANTEUR, UNE SEULE CAISSE, et le refus est explicite. Un versement sort d'une
@@ -131,18 +133,17 @@ class PaiementService
           transacte pas, et la boucle sous une seule enveloppe.
 
         - LES BORNES SONT CELLES DE 'initier()', appliquées pesée par pesée : on part du PAYABLE
-          moins ce qui est déjà ENGAGÉ (versements en vol compris). Une pesée qui n'a plus rien à
+          moins ce qui est déjà ENGAGÉ (versements en vol compris). Une part qui n'a plus rien à
           engager est écartée en silence plutôt que de faire échouer tout le lot : elle a pu être
           réglée à l'autre guichet pendant que l'opérateur cochait.
 
-        @param list<Operation> $pesees
-        @param PartPesee|null  $part la récolte seule, le transport seul, ou null pour les deux
+        @param list<array{pesee: Operation, recolte: bool, transport: bool}> $lignes
 
         @return list<Paiement>
     */
-    public function initierLot(array $pesees, ?PartPesee $part, ModeReglement $mode, User $initiePar, ?string $numeroCheque = null): array
+    public function initierLot(array $lignes, ModeReglement $mode, User $initiePar, ?string $numeroCheque = null): array
     {
-        if($pesees === []) {
+        if($lignes === []) {
             throw new UnprocessableEntityHttpException('Aucune pesée sélectionnée.');
         }
 
@@ -159,7 +160,7 @@ class PaiementService
         $planteur = null;
         $site = null;
 
-        foreach($pesees as $pesee) {
+        foreach($lignes as ['pesee' => $pesee]) {
             $sien = $pesee->getFournisseur();
             $sonSite = $pesee->getSite();
 
@@ -198,15 +199,15 @@ class PaiementService
 
         $destination = $this->resoudreLaDestination($mode, $planteur, null, $numeroCheque);
 
-        /* Le plan, arrêté AVANT d'écrire : ce qu'il reste à engager sur chaque pesée, part par part. */
+        /* Le plan, arrêté AVANT d'écrire : ce qu'il reste à engager sur chaque part demandée. */
         $plan = [];
         $total = 0;
 
-        foreach($pesees as $pesee) {
+        foreach($lignes as ['pesee' => $pesee, 'recolte' => $recolte, 'transport' => $transport]) {
             $engage = $this->paiementRepository->sommesEngagees($pesee);
 
-            $montantProduit = $part === PartPesee::TRANSPORT ? 0 : max(0, $pesee->getPayableproduit() - $engage['produit']);
-            $montantTransport = $part === PartPesee::RECOLTE ? 0 : max(0, $pesee->getPayabletransport() - $engage['transport']);
+            $montantProduit = $recolte ? max(0, $pesee->getPayableproduit() - $engage['produit']) : 0;
+            $montantTransport = $transport ? max(0, $pesee->getPayabletransport() - $engage['transport']) : 0;
 
             if($montantProduit + $montantTransport <= 0) {
                 continue;
