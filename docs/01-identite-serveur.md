@@ -117,23 +117,34 @@ synchronisation qui refuse ses pesées (`SynchronisationService::resoudreSite()`
 
 ## 6. Où le chemin s'arrête aujourd'hui
 
-1. **Aucun point d'entrée n'est ouvert au poste.** `/api/register` exige `CREER` sur `Entreprise`,
+> **Mis à jour le 07/12** : W04 referme les points 1 à 4. Ce qu'il a posé est décrit dans
+> [02-raccordement.md](02-raccordement.md) ; le constat d'origine reste ci-dessous, parce qu'il dit
+> ce qui manquait et pourquoi — c'est ce qui rend relisible ce qui a été construit.
+
+1. ~~**Aucun point d'entrée n'est ouvert au poste.**~~ **Ouvert le 07/12** par
+   `POST /api/raccordement`. `/api/register` exige `CREER` sur `Entreprise`,
    `POST /api/sites` exige `CREER` sur `Site` : les deux sont réservés au super administrateur, et
    `/register` a été explicitement retiré de `PUBLIC_ACCESS` dans `security.yaml`. Un poste tout
    neuf n'a aucune identité à présenter — c'est précisément ce que W04 doit créer.
-2. **Rien ne porte la référence de commande SOCAF.** `Entreprise` n'a ni champ de référence
+2. ~~**Rien ne porte la référence de commande SOCAF.**~~ **Tranché** : c'est `company.ref`, qui
+   *est* le `codeentreprise`. Pas de colonne nouvelle. `Entreprise` n'a ni champ de référence
    externe, ni date de souscription. Or le rejeu décrit dans l'onglet *Parcours* — « une opération
    serveur retrouve cette référence et reprend en cas de panne » — a besoin d'une clé stable qui
    vienne de la licence signée, comme `codesecret` l'est pour une pesée.
-3. **Aucune notion de formule n'existe.** Ni entité, ni colonne, ni droit dérivé : `Droits::TABLE`
+3. ~~**Aucune notion de formule n'existe.**~~ **Posée le 07/12** : `Domain\Enum\Formule` et
+   `poste.formule`, hors de `Droits::TABLE` qui ne change pas. Avant W04 : ni entité, ni colonne,
+   ni droit dérivé : `Droits::TABLE`
    croise rôle et ressource, pas formule, rôle et ressource. W06 demande que Basic n'ait pas le
    droit d'envoyer et que Pro ou Cloud l'aient ; aujourd'hui tout compte `ROLE_SITE` valide passe.
-4. **Les identifiants du poste se recopient à la main.** La réponse les rend une fois, l'installateur
+4. ~~**Les identifiants du poste se recopient à la main.**~~ **Réglé le 07/12 pour SocafWeigh**, qui
+   reçoit un `code_poste` et le range dans le coffre du système. Le parc WinDev, lui, garde son
+   fichier : La réponse les rend une fois, l'installateur
    les écrit dans le fichier de configuration. La cible (*Parcours*, étape 3) veut un code à usage
    unique échangé entre le poste et le serveur, le poste conservant ses accès dans le coffre du
    système.
-5. **L'invitation du fondateur n'existe pas** comme geste : seul l'oubli de mot de passe est
-   exposé, et il est public et limité par IP.
+5. **L'invitation du fondateur n'existe toujours pas** comme geste : seul l'oubli de mot de passe
+   est exposé, et il est public et limité par IP. C'est le seul point encore ouvert de cette liste,
+   et c'est le lot W09. Le compte fondateur, lui, est bien créé depuis le 07/12.
 
 ## 7. Ce que W02 doit trancher
 
@@ -143,10 +154,18 @@ synchronisation qui refuse ses pesées (`SynchronisationService::resoudreSite()`
   L'index `uniq_site_code` n'est donc plus l'attributeur du code, il en est le garde-fou. Reste à
   vérifier que le Desktop l'engendre **en majuscules** : le setter de l'entité les impose, et la
   synchronisation compare caractère pour caractère.
-- **Où vit la formule** : lue à chaque appel dans un droit signé présenté par le poste, ou
-  enregistrée sur l'entreprise au raccordement puis actualisée ? La première tient la promesse
-  « hors ligne », la seconde est la seule qui permette un retour à Basic côté serveur (W13).
-- **Quelle clé rend le raccordement idempotent** : la référence de commande signée, le code machine
-  du poste, ou les deux ? C'est elle qui décide si un second appel retourne les mêmes références.
-- **Ce que le poste transmet de l'entreprise** : son nom et son code locaux, ou seulement la
-  référence signée, le serveur lisant le reste du registre des émissions.
+- ~~**Où vit la formule**~~ — **tranché** : lue dans la licence signée au raccordement, enregistrée
+  sur le poste, et **revérifiée à chaque délivrance de jeton**. Un déclassement mord donc au plus
+  tard une heure après la décision, sans que la route de synchronisation ait à vérifier quoi que ce
+  soit par lot.
+- ~~**Quelle clé rend le raccordement idempotent**~~ — **tranché** : `company.ref`, la référence
+  client portée par la licence, qui est aussi le `codeentreprise`. Même référence veut dire même
+  entreprise, donc aucune collision possible : un code déjà pris *est* l'entreprise cherchée.
+- ~~**Ce que le poste transmet de l'entreprise**~~ — **tranché** : rien. Le nom, la référence et le
+  contact viennent du bloc `company` de la licence signée, qui porte exactement les trois champs
+  obligatoires d'une entreprise. Le poste ne transmet que son site et l'état civil du fondateur.
+- **Ce qui reste** : la cohabitation avec le poste WinDev, qui continue de passer par `login_check`
+  avec le mot de passe du compte machine. Les deux chemins délivrent le même jeton et arrivent sur
+  la même route ; aucun n'est retiré. Le mot de passe machine n'étant jamais communiqué à
+  SocafWeigh, un poste déclassé ne peut pas contourner le contrôle de formule en empruntant l'autre
+  porte.

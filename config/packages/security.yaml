@@ -59,6 +59,14 @@ security:
         - { path: '^/api/(login_check|token/refresh|token/invalidate)$', roles: PUBLIC_ACCESS }
         - { path: '^/api/mot-de-passe/(oubli|reinitialisation)$', roles: PUBLIC_ACCESS }
 
+        # Raccordement d'un poste de pesée. Public À DESSEIN : un poste tout neuf n'a aucune
+        # identité à présenter, c'est précisément ce que ces routes lui donnent. Ce qui les protège
+        # est la signature Ed25519 de sa licence, vérifiée avec la clé publique de SOCAF, et un
+        # limiteur par adresse IP. Elles ne lisent rien et ne rendent rien d'une entreprise
+        # existante : au pire, un appelant anonyme apprend qu'une licence qu'il détient déjà est
+        # valable.
+        - { path: '^/api/raccordement(/mise-a-jour)?$', roles: PUBLIC_ACCESS }
+
         # Notifications des passerelles de paiement mobile : elles s'authentifient par signature du
         # corps de la requête, l'agrégateur ne possède aucun compte.
         - { path: '^/api/webhooks/', roles: PUBLIC_ACCESS }

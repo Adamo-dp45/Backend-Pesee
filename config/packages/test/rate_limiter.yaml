@@ -1,0 +1,9 @@
+framework:
+    rate_limiter:
+        # La suite enchaîne des dizaines d'appels depuis la même adresse : la limite de production
+        # tomberait au milieu d'un cas et on chercherait le défaut dans le raccordement, pas dans le
+        # limiteur. On la desserre ICI plutôt que de la desserrer pour de vrai.
+        raccordement:
+            policy: 'sliding_window'
+            limit: 10000
+            interval: '15 minutes'

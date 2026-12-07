@@ -9,6 +9,11 @@ parameters:
     app.mailer.name: '%env(MAILER_FROM_NAME)%'
     app.api.url: '%env(DEFAULT_URI)%'
 
+    # La clé publique Ed25519 de SOCAF, en base64 ordinaire. Le serveur ne détient AUCUNE clé
+    # privée : il vérifie les licences, il n'en signe pas. Elle vient de la configuration et jamais
+    # de la requête — c'est ce qui rend sûr le fait que le poste fournisse lui-même texte et signature.
+    app.licence.cle_publique: '%env(PUBLIC_KEY_B64)%'
+
 services:
     _defaults:
         autowire: true      # Automatically injects dependencies in your services.
@@ -38,3 +43,10 @@ services:
     App\Domain\Service\CompteMachineService:
         arguments:
             $urlApi: '%app.api.url%'
+
+    # La liste des revendeurs révoqués reste vide tant que le CRM ne sait pas révoquer : c'est la
+    # dernière décision ouverte du contrat de raccordement, annoncée facultative pour le pilote.
+    App\Domain\Licence\LicenceVerifier:
+        arguments:
+            $clePubliqueB64: '%app.licence.cle_publique%'
+            $revendeursRevoques: []

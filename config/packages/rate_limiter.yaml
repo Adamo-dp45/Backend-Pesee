@@ -6,3 +6,15 @@ framework:
             policy: 'sliding_window'
             limit: 5
             interval: '15 minutes'
+
+        # Les routes du poste sont publiques : un poste neuf n'a aucune identité à présenter, et ce
+        # qui les protège est la signature de la licence, pas un mot de passe. La limite n'est donc
+        # pas là contre le vol — une signature ne se devine pas — mais contre l'essai en masse de
+        # codes de poste et contre le poste en boucle qui réessaie toutes les secondes.
+        #
+        # Large à dessein : un site mal connecté qui reprend le réseau enchaîne plusieurs tentatives
+        # légitimes, et le Desktop espace déjà les siennes (10 s, 30 s, 1 min, puis 2 min).
+        raccordement:
+            policy: 'sliding_window'
+            limit: 30
+            interval: '15 minutes'
